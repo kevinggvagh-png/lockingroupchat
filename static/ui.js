@@ -53,6 +53,87 @@ function button(label, fn, cls) {
   b.onclick = fn;
   return b;
 }
+const shapes = {
+  chat: "M6 18 3 21V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H6Z M8 9h8M8 13h5",
+  task: "M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h10M8 11l4 4 9-10",
+  note: "M4 4a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v11l-6 6H5a1 1 0 0 1-1-1ZM14 21v-6h6M8 8h8M8 12h4",
+  card: "m3 6 13-3 1 3M4 9h16v12H4zM9 15h6",
+  question:
+    "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2M12 17h.01",
+  poll: "M4 20V9M12 20V4M20 20v-7",
+  link: "M12 6 16 4l5 1v15l-5-1-4 2-5-2-4 1V5l4-1 5 2v15",
+  pins: "M9 4h10m-2 0v7l3 4H6l3-4V4m4 11v6",
+  saved: "M5 21V5q0-2 2-2h10q2 0 2 2v16l-7-5Z",
+  all: "M4 4h6v6H4ZM14 4h6v6h-6ZM4 14h6v6H4ZM14 14h6v6h-6Z",
+  back: "m14 5-7 7 7 7",
+  send: "M12 20V4M5 11l7-7 7 7",
+  light:
+    "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5M18.5 18.5 20 20M4 20l1.5-1.5M20 4l-1.5 1.5",
+  dark: "M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z",
+};
+function icon(key) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  for (const [attr, val] of Object.entries({
+    class: "icon",
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    "stroke-width": "1.8",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "aria-hidden": "true",
+  }))
+    svg.setAttribute(attr, val);
+  const path = document.createElementNS(svg.namespaceURI, "path");
+  path.setAttribute("d", shapes[key]);
+  svg.append(path);
+  return svg;
+}
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  document.querySelector("meta[name=theme-color]").content =
+    t === "dark" ? "#131424" : "#f3f2f9";
+  document.querySelectorAll(".theme").forEach((b) => {
+    const next = t === "dark" ? "light" : "dark";
+    b.replaceChildren(icon(next));
+    b.title = "Use " + next + " mode";
+    b.setAttribute("aria-label", b.title);
+    b.onclick = () => {
+      localStorage.setItem("lockin-theme", next);
+      setTheme(next);
+    };
+  });
+}
+setTheme(
+  localStorage.getItem("lockin-theme") ||
+    (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"),
+);
+$("back").replaceChildren(icon("back"));
+$("compose").querySelector("button").replaceChildren(icon("send"));
+$("jump").prepend(icon("all"));
+$("jump").onclick = () => {
+  const grid = el("div", null, "picker");
+  for (const [key, label] of Object.entries(sections)) {
+    const b = button(
+      label,
+      () => {
+        sheet.close();
+        select(key);
+      },
+      key === kind ? "primary" : "",
+    );
+    b.prepend(icon(key));
+    grid.append(b);
+  }
+  modal("Study tools", grid);
+};
+function growInput() {
+  const m = $("message");
+  m.style.height = "auto";
+  m.style.height = Math.min(140, m.scrollHeight + 2) + "px";
+}
+$("message").addEventListener("input", growInput);
+
 function say(text) {
   if (sheet.open) {
     $("error").textContent = text;
@@ -237,6 +318,7 @@ async function act(action, fields = {}) {
     if (action === "add") {
       if (fields.kind === "chat") {
         $("message").value = "";
+        growInput();
         sessionStorage.removeItem(draft());
         reply(null);
       }
@@ -323,6 +405,7 @@ async function openRoom(id, invite = false) {
 }
 for (const [key, label] of Object.entries(sections)) {
   const b = button(label, () => select(key));
+  b.prepend(icon(key));
   b.dataset.key = key;
   $("tabs").append(b);
 }
@@ -339,10 +422,12 @@ function select(k) {
   $("reply").hidden = k !== "chat" || !parent;
   for (const b of $("tabs").children) {
     b.classList.toggle("active", b.dataset.key === k);
+    b.setAttribute("aria-pressed", String(b.dataset.key === k));
     if (b.dataset.key === k)
       b.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
   feed.replaceChildren();
+  if (k === "chat") growInput();
   return refresh(true);
 }
 $("search").oninput = () => {
@@ -370,7 +455,9 @@ async function refresh(reset = false) {
     version = data.version;
     offset = data.now * 1000 - Date.now();
     $("title").textContent = data.title;
-    $("members").textContent = Object.keys(data.members).length + " in room";
+    $("members").textContent =
+      Object.keys(data.members).length +
+      (Object.keys(data.members).length === 1 ? " member" : " members");
     $("goal").hidden = !data.goal;
     $("goal").textContent = "◎  " + data.goal;
     tick();
@@ -391,6 +478,7 @@ async function refresh(reset = false) {
         el("strong", $("search").value ? "No results" : sections[kind]),
         el("p", $("search").value ? "Try another search." : hints[kind]),
       );
+      empty.prepend(icon(kind));
       feed.append(empty);
     }
     const older = button("Older →", () => {
@@ -439,19 +527,18 @@ function render(r) {
   });
   const more = button("•••", () => options(r), "more");
   more.setAttribute("aria-label", "Item options");
-  n.append(
-    more,
+  const meta = el("small");
+  meta.append(
     el(
-      "small",
+      "b",
       (r.pinned ? "◆ " : "") +
         (r.personal.saved ? "★ " : "") +
         (kind !== r.kind ? sections[r.kind] + " · " : "") +
-        (mine ? "You" : r.name) +
-        " · " +
-        time +
-        (r.edited ? " · edited" : ""),
+        (mine ? "You" : r.name),
     ),
+    "  ·  " + time + (r.edited ? " · edited" : ""),
   );
+  n.append(more, meta);
   if (r.quote) n.append(el("blockquote", r.quote));
   n.append(el("div", r.body));
   const f = el("footer");

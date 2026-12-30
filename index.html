@@ -15,10 +15,34 @@
     <main id="welcome" hidden>
       <div class="scene"></div>
       <section>
-        <div class="brand"><i>➤</i>Lock In</div>
+        <div class="top">
+          <div class="brand">
+            <span class="mark" aria-hidden="true"
+              ><svg
+                viewBox="0 0 32 32"
+                fill="none"
+                stroke="currentColor"
+                stroke-linejoin="round"
+                stroke-width="2"
+              >
+                <path d="M16 12Q10 8 3 9v15q7-1 13 3 6-4 13-3V9q-7-1-13 3v15" />
+                <path
+                  fill="currentColor"
+                  stroke="none"
+                  d="m16 0 1.7 4.3L22 6l-4.3 1.7L16 12l-1.7-4.3L10 6l4.3-1.7Z"
+                /></svg></span
+            >Lock In
+          </div>
+          <button
+            class="theme"
+            type="button"
+            aria-label="Change theme"
+          ></button>
+        </div>
         <h1>Study better.<br /><em>Together.</em></h1>
         <p>
-          One room for your group chat, shared notes and quiet focus sessions.
+          Chat with your study group, share notes and set a focus timer
+          together.
         </p>
         <a id="google" href="#signin"
           ><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true">
@@ -46,7 +70,24 @@
     </main>
     <main id="home" hidden>
       <header>
-        <div class="brand"><i>➤</i>Lock In</div>
+        <div class="brand">
+          <span class="mark" aria-hidden="true"
+            ><svg
+              viewBox="0 0 32 32"
+              fill="none"
+              stroke="currentColor"
+              stroke-linejoin="round"
+              stroke-width="2"
+            >
+              <path d="M16 12Q10 8 3 9v15q7-1 13 3 6-4 13-3V9q-7-1-13 3v15" />
+              <path
+                fill="currentColor"
+                stroke="none"
+                d="m16 0 1.7 4.3L22 6l-4.3 1.7L16 12l-1.7-4.3L10 6l4.3-1.7Z"
+              /></svg></span
+          >Lock In
+        </div>
+        <button class="theme" type="button" aria-label="Change theme"></button>
         <button id="logout">Sign out</button>
       </header>
       <section class="hero">
@@ -69,15 +110,18 @@
         <button id="clock">Focus</button><button id="details">Room</button>
       </header>
       <div id="goal" hidden></div>
-      <nav id="tabs"></nav>
+      <nav id="tabs" aria-label="Study tools"></nav>
       <div id="tools" class="line">
+        <button id="jump" aria-label="All study tools">
+          <span>Tools</span>
+        </button>
         <input
           id="search"
           type="search"
           placeholder="Search this section"
           maxlength="100"
         /><button id="export" hidden title="Download visible notes">
-          Export page</button
+          Export</button
         ><button id="add" class="primary">＋ Add</button>
       </div>
       <section id="feed" aria-label="Room activity"></section>
