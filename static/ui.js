@@ -323,6 +323,14 @@ $("authForm").onsubmit = async (e) => {
 function start() {
   client.auth.onAuthStateChange((event, session) => {
     if (event === "SIGNED_OUT" || (!session && event === "INITIAL_SESSION")) {
+      if (event === "SIGNED_OUT") {
+        sessionStorage.clear();
+        user = null;
+        parent = null;
+        $("message").value = "";
+        $("authForm").reset();
+        chooseMode(false);
+      }
       if (channel) client.removeChannel(channel);
       channel = null;
       active = false;
@@ -373,7 +381,6 @@ async function act(action, fields = {}) {
     const result = await request("action", { room: rid, action, ...fields });
     if (action === "logout") {
       sessionStorage.clear();
-      location.replace("/");
       return;
     }
     if (current !== rid) return;
