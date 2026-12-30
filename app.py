@@ -98,7 +98,7 @@ def home():
 
 @app.get("/health")
 def health():
-    db.session.execute(db.text("SELECT 1"))
+    # Render probes must allow the free database to sleep.
     return "ok"
 
 

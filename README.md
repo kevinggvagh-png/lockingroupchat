@@ -10,15 +10,19 @@ A browser-based study room for small groups. Everyone signs in with Google. One 
 
 ## Deploy to Render
 
-1. Extract this archive. Put its contents at the root of a private Git repository. Keep the static directory intact. The repository root should contain render.yaml and app.py. No Wi-Fi setup, APK, tunnel or desktop server is needed.
+1. Create a [Neon Free project](https://console.neon.tech/) for Lock In. Choose Oregon if available. Click Connect, select a direct connection (pooling off), and copy the full PostgreSQL URL including SSL parameters. Use a dedicated empty database. Keep this URL private because it includes the password.
 2. In [Google Cloud](https://console.cloud.google.com/), select or create a project. In Google Auth Platform, configure Branding, Audience and Data Access. Use only openid, email and profile. Select External for users outside your organization and add test users while testing. Under Clients create a Web application client. Add this exact authorized redirect URI, including the path and without a trailing slash.
 
        https://lockingroupchat.onrender.com/auth/callback
 
    This is a server-side flow. If the console asks for a JavaScript origin use https://lockingroupchat.onrender.com. Keep the client secret out of Git and browser code.
-3. In Render, select New → Blueprint. Connect that repository. Supply GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET when prompted. Review pricing before approval. The Blueprint requests a paid Starter web service and paid Basic 256 MB PostgreSQL database in Oregon. Render supplies DATABASE_URL and a generated session secret. The pre-deploy command creates missing tables. Do not point this service at the old chat database.
+3. [Deploy the Blueprint on Render](https://render.com/deploy?repo=https://github.com/kevinggvagh-png/lockingroupchat). Use a free Hobby workspace. Paste the Neon URL into DATABASE_URL and enter GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET. Render generates SECRET_KEY. Confirm that the preview lists one Free web service and no database before applying. The startup command creates missing tables. Never commit secrets. If you already deployed a paid service, check its billing separately. This configuration does not migrate existing data or cancel charges.
 4. Check the actual service hostname. The requested name is not reserved. If Render assigns another address, change APP_URL in render.yaml and the Google redirect URI to match, then sync. APP_URL must be the exact HTTPS origin without a path. Test /health, then sign in from two different browser profiles. Create a room, join, exchange a message and verify code rotation. A Google organization policy may restrict external sign-ins.
 5. Before opening access beyond test users, configure the Google production audience and complete applicable branding checks. Publish your operator contact, privacy policy, retention and deletion procedures. Confirm school and age requirements, review billing and backups, and run a restore test. This package does not set up an operator account, paid resources or a public domain.
+
+## Free plan limits
+
+[Render Free](https://render.com/docs/free) sleeps after 15 minutes without inbound traffic. Opening the app again can take about a minute. The workspace shares 750 free hours per month. [Neon Free](https://neon.com/pricing) limits storage and monthly compute. Close unused room tabs to reduce polling. Check both dashboards for usage. The health endpoint tests the web process only so it does not keep Neon awake. Test database access by creating a room. These tiers are for light usage and offer no guarantee of continuous availability.
 
 ## Twenty study and messaging features
 
