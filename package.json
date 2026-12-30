@@ -1,0 +1,8 @@
+{
+ "name":"lock-in-study",
+ "private":true,
+ "type":"module",
+ "scripts":{"build":"node build.mjs"},
+ "engines":{"node":">=22"},
+ "dependencies":{"@supabase/supabase-js":"2.121.0","esbuild":"0.25.12"}
+}

@@ -1,4 +1,5 @@
-"use strict";
+import { createClient } from "@supabase/supabase-js";
+("use strict");
 const $ = (id) => document.getElementById(id);
 const feed = $("feed"),
   sheet = $("sheet"),
@@ -75,7 +76,7 @@ $("privacy").onclick = () =>
     "Privacy & data",
     el(
       "p",
-      "Google verifies your identity. Lock In stores your Google account identifier and display name, your room activity and personal study progress. An essential cookie keeps you signed in.",
+      "Google verifies your identity. Lock In stores your Google account identifier and display name, your room activity and personal study progress. Supabase stores your login session in this browser. Sign out on shared devices.",
     ),
     el(
       "p",
@@ -112,40 +113,110 @@ function form(title, label, fields, submit) {
   };
   modal(title, f);
 }
-async function request(path, data) {
-  const r = await fetch(
-    "/api/" + path,
-    data
-      ? {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(data),
-        }
-      : {},
-  );
-  if (r.status === 401) {
-    epoch++;
-    pending = false;
-    rid = 0;
-    room = null;
-    feed.replaceChildren();
-    $("rooms").replaceChildren();
-    sheet.close();
-    $("home").hidden = $("study").hidden = true;
-    $("welcome").hidden = false;
-    throw Error("Sign in to continue");
+const client = createClient(PROJECT_URL, PUBLIC_KEY, {
+  auth: { flowType: "pkce" },
+});
+let active = false,
+  signedIn = false,
+  channel,
+  rerun = false;
+function updateRoom() {
+  if (!rid || document.hidden) return;
+  if (pending) {
+    rerun = true;
+    return;
   }
-  if (r.status === 204) return null;
-  if (!r.ok)
-    throw Error(
-      {
-        400: "Check your entries and try again.",
-        403: "Access denied. Check your membership.",
-        404: "Room code or item not found.",
-        429: "Too many attempts. Try again in a minute.",
-      }[r.status] || "Connection failed. Try again.",
-    );
-  return r.json();
+  refresh();
+}
+async function request(path, data) {
+  if (data?.action === "logout") {
+    const { error } = await client.auth.signOut({ scope: "local" });
+    if (error) throw error;
+    return {};
+  }
+  const input =
+    data ||
+    (path === "me"
+      ? { action: "me" }
+      : {
+          action: "read",
+          room: rid,
+          ...Object.fromEntries(new URLSearchParams(path.split("?")[1])),
+        });
+  const { data: result, error } = await client.rpc("lockin_request", {
+    d: input,
+  });
+  if (error)
+    throw Error("Could not sync. Check your connection and Supabase setup.");
+  if (result?.error) {
+    const messages = {
+      401: "Sign in with a Google account.",
+      400: "Check your entries and try again.",
+      403: "Access denied. Check your membership.",
+      404: "Room code or item not found.",
+      429: "Too many attempts. Try again in a minute.",
+    };
+    throw Error(messages[result.error] || "Request failed");
+  }
+  return result;
+}
+$("google").onclick = async (e) => {
+  e.preventDefault();
+  const { error } = await client.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo: location.origin + "/",
+      queryParams: { prompt: "select_account" },
+    },
+  });
+  if (error) say("Google sign-in failed. Please retry.");
+};
+function start() {
+  client.auth.onAuthStateChange((event, session) => {
+    if (event === "SIGNED_OUT" || (!session && event === "INITIAL_SESSION")) {
+      if (channel) client.removeChannel(channel);
+      channel = null;
+      active = false;
+      signedIn = false;
+      epoch++;
+      rid = 0;
+      room = null;
+      sheet.close();
+      feed.replaceChildren();
+      $("rooms").replaceChildren();
+      $("study").hidden = $("home").hidden = true;
+      $("welcome").hidden = false;
+      if (location.search.includes("error") || location.hash.includes("error"))
+        say("Google sign-in failed. Please retry.");
+      history.replaceState(null, "", "/");
+      return;
+    }
+    if (!session || signedIn) return;
+    signedIn = true;
+    history.replaceState(null, "", "/");
+    setTimeout(() => {
+      if (!signedIn) return;
+      lobby();
+      channel = client
+        .channel("room-changes")
+        .on(
+          "postgres_changes",
+          {
+            event: "*",
+            schema: "public",
+            table: "lockin_signal",
+            filter: "account=eq." + session.user.id,
+          },
+          ({ new: change }) => {
+            if (change.room === rid) updateRoom();
+          },
+        )
+        .subscribe((state) => {
+          active = state === "SUBSCRIBED";
+          if (active) updateRoom();
+        });
+    }, 0);
+  });
 }
 async function act(action, fields = {}) {
   const current = rid;
@@ -347,7 +418,13 @@ async function refresh(reset = false) {
     } else $("members").textContent = "Reconnecting…";
     version = 0;
   } finally {
-    if (ticket === epoch) pending = false;
+    if (ticket === epoch) {
+      pending = false;
+      if (rerun) {
+        rerun = false;
+        updateRoom();
+      }
+    }
   }
 }
 function render(r) {
@@ -384,7 +461,11 @@ function render(r) {
     link.href = r.extra;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
-    f.append(link, el("small", new URL(r.extra).hostname));
+    try {
+      f.append(link, el("small", new URL(r.extra).hostname));
+    } catch {
+      f.append(el("small", "Invalid address"));
+    }
   }
   if (["task", "question"].includes(r.kind)) {
     f.append(
@@ -657,9 +738,8 @@ $("clock").onclick = () => {
 };
 setInterval(tick, 1000);
 setInterval(() => {
-  if (rid && !pending && !document.hidden) refresh();
-}, 1800);
-document.onvisibilitychange = () => {
-  if (!document.hidden && rid) refresh();
-};
-lobby();
+  if (!active || !version) updateRoom();
+}, 10000);
+document.onvisibilitychange = updateRoom;
+window.addEventListener("online", updateRoom);
+start();

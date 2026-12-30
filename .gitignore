@@ -3,3 +3,7 @@ __pycache__/
 .venv/
 instance/
 *.db
+
+node_modules/
+dist/
+.netlify/
