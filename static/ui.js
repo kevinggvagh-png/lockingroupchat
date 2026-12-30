@@ -1,0 +1,665 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+const feed = $("feed"),
+  sheet = $("sheet"),
+  content = $("content");
+const sections = {
+  chat: "Chat",
+  task: "Tasks",
+  note: "Notes",
+  card: "Flashcards",
+  question: "Q&A",
+  poll: "Polls",
+  link: "Library",
+  pins: "Pinned",
+  saved: "Saved",
+  all: "All",
+};
+const hints = {
+  chat: "Send a message to start the conversation.",
+  task: "Add a task and an optional deadline.",
+  note: "Collect the key points from your session.",
+  card: "Add a question and answer. Try recalling it before revealing the answer.",
+  question: "Post a question and reply with a solution.",
+  poll: "Ask your group a yes or no question.",
+  link: "Save an HTTPS link for your group.",
+  pins: "The host can pin items from the ••• menu.",
+  saved: "Save an item from the ••• menu. Only you see this list.",
+  all: "Activity from every section appears here.",
+};
+let user,
+  rid = 0,
+  room,
+  kind = "chat",
+  version = 0,
+  epoch = 0,
+  parent = null,
+  offset = 0,
+  before = 0,
+  pages = [],
+  pending = false,
+  timer,
+  toastTimer;
+function el(tag, text, cls) {
+  const n = document.createElement(tag);
+  if (text != null) n.textContent = text;
+  if (cls) n.className = cls;
+  return n;
+}
+function button(label, fn, cls) {
+  const b = el("button", label, cls);
+  b.type = "button";
+  b.onclick = fn;
+  return b;
+}
+function say(text) {
+  if (sheet.open) {
+    $("error").textContent = text;
+    return;
+  }
+  $("toast").textContent = text;
+  $("toast").hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => ($("toast").hidden = true), 3600);
+}
+function modal(title, ...nodes) {
+  $("heading").textContent = title;
+  $("error").textContent = "";
+  content.replaceChildren(...nodes);
+  if (!sheet.open) sheet.showModal();
+  content.querySelector("input,textarea")?.focus();
+}
+$("close").onclick = () => sheet.close();
+$("privacy").onclick = () =>
+  modal(
+    "Privacy & data",
+    el(
+      "p",
+      "Google verifies your identity. Lock In stores your Google account identifier and display name, your room activity and personal study progress. An essential cookie keeps you signed in.",
+    ),
+    el(
+      "p",
+      "Anyone with a current code and Google account can join and read room history. Messages are stored on the server and are not end-to-end encrypted. Keep codes private. Delete your posts before leaving if you want them removed. Hosts can delete entire rooms.",
+    ),
+  );
+function form(title, label, fields, submit) {
+  const f = el("form");
+  const inputs = fields.map(
+    ([name, max, value = "", type = "text", optional = false]) => {
+      const i = el(type === "long" ? "textarea" : "input");
+      if (type === "long") i.rows = 4;
+      else i.type = type;
+      i.placeholder = name;
+      i.required = !optional;
+      i.maxLength = max;
+      i.value = value;
+      const l = el("label", name);
+      l.append(i);
+      f.append(l);
+      return i;
+    },
+  );
+  const ok = el("button", label, "primary");
+  f.append(ok);
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    ok.disabled = true;
+    try {
+      await submit(...inputs.map((i) => i.value.trim()));
+    } finally {
+      ok.disabled = false;
+    }
+  };
+  modal(title, f);
+}
+async function request(path, data) {
+  const r = await fetch(
+    "/api/" + path,
+    data
+      ? {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        }
+      : {},
+  );
+  if (r.status === 401) {
+    epoch++;
+    pending = false;
+    rid = 0;
+    room = null;
+    feed.replaceChildren();
+    $("rooms").replaceChildren();
+    sheet.close();
+    $("home").hidden = $("study").hidden = true;
+    $("welcome").hidden = false;
+    throw Error("Sign in to continue");
+  }
+  if (r.status === 204) return null;
+  if (!r.ok)
+    throw Error(
+      {
+        400: "Check your entries and try again.",
+        403: "Access denied. Check your membership.",
+        404: "Room code or item not found.",
+        429: "Too many attempts. Try again in a minute.",
+      }[r.status] || "Connection failed. Try again.",
+    );
+  return r.json();
+}
+async function act(action, fields = {}) {
+  const current = rid;
+  try {
+    const result = await request("action", { room: rid, action, ...fields });
+    if (action === "logout") {
+      sessionStorage.clear();
+      location.replace("/");
+      return;
+    }
+    if (current !== rid) return;
+    sheet.close();
+    if (["close", "leave"].includes(action)) return lobby();
+    if (["create", "join"].includes(action)) {
+      openRoom(result.room, action === "create");
+      return;
+    }
+    if (action === "add") {
+      if (fields.kind === "chat") {
+        $("message").value = "";
+        sessionStorage.removeItem(draft());
+        reply(null);
+      }
+      $("search").value = "";
+      pages = [];
+      before = 0;
+    }
+    version = 0;
+    await refresh(action === "add");
+    if (["rotate", "remove"].includes(action) && room) details();
+    return true;
+  } catch (e) {
+    say(e.message);
+  }
+}
+async function lobby() {
+  epoch++;
+  pending = false;
+  rid = 0;
+  room = null;
+  sheet.close();
+  $("study").hidden = true;
+  feed.replaceChildren();
+  try {
+    user = await request("me");
+    $("welcome").hidden = true;
+    $("home").hidden = false;
+    $("greeting").textContent = "Hi, " + user.name.split(" ")[0] + ".";
+    $("rooms").replaceChildren();
+    if (!user.rooms.length)
+      $("rooms").append(
+        el(
+          "p",
+          "Create a study room or ask a classmate for their eight-character code.",
+        ),
+      );
+    for (const r of user.rooms) {
+      const b = button("", () => openRoom(r.id));
+      const text = el("div", r.title, "grow");
+      text.append(el("small", r.host ? "Host" : "Member"));
+      b.append(
+        el("span", Array.from(r.title)[0].toUpperCase(), "badge"),
+        text,
+        el("span", "›"),
+      );
+      $("rooms").append(b);
+    }
+  } catch (e) {
+    if (!$("welcome").hidden) {
+      if (location.search.includes("login=failed"))
+        say("Google sign-in failed. Please try again.");
+    } else {
+      $("welcome").hidden = false;
+      say(e.message);
+    }
+  }
+}
+$("create").onclick = () =>
+  form("Create room", "Create room", [["Room name", 60]], (title) =>
+    act("create", { title }),
+  );
+$("join").onclick = () =>
+  form("Join a room", "Join room", [["Room code", 12]], (code) =>
+    act("join", { code: code.replace(/\s/g, "") }),
+  );
+$("logout").onclick = () => act("logout");
+$("back").onclick = lobby;
+function draft() {
+  return "draft-" + user.id + "-" + rid;
+}
+async function openRoom(id, invite = false) {
+  rid = id;
+  room = null;
+  $("clock").textContent = "Focus";
+  $("home").hidden = true;
+  $("study").hidden = false;
+  $("title").textContent = "Opening…";
+  $("members").textContent = "";
+  $("goal").hidden = true;
+  $("message").value = sessionStorage.getItem(draft()) || "";
+  reply(null);
+  await select("chat");
+  if (invite && room?.code) details();
+}
+for (const [key, label] of Object.entries(sections)) {
+  const b = button(label, () => select(key));
+  b.dataset.key = key;
+  $("tabs").append(b);
+}
+function select(k) {
+  kind = k;
+  before = 0;
+  pages = [];
+  version = 0;
+  $("search").value = "";
+  $("search").placeholder = "Search " + sections[k].toLowerCase();
+  $("add").hidden = k === "chat" || ["saved", "pins", "all"].includes(k);
+  $("export").hidden = k !== "note";
+  $("compose").hidden = k !== "chat";
+  $("reply").hidden = k !== "chat" || !parent;
+  for (const b of $("tabs").children) {
+    b.classList.toggle("active", b.dataset.key === k);
+    if (b.dataset.key === k)
+      b.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  feed.replaceChildren();
+  return refresh(true);
+}
+$("search").oninput = () => {
+  clearTimeout(timer);
+  epoch++;
+  before = 0;
+  pages = [];
+  version = 0;
+  timer = setTimeout(() => refresh(true), 260);
+};
+async function refresh(reset = false) {
+  if (!rid) return;
+  const ticket = ++epoch;
+  pending = true;
+  try {
+    const query = new URLSearchParams({
+      kind,
+      q: $("search").value,
+      v: version,
+      before,
+    });
+    const data = await request("room/" + rid + "?" + query);
+    if (ticket !== epoch || !data) return;
+    room = data;
+    version = data.version;
+    offset = data.now * 1000 - Date.now();
+    $("title").textContent = data.title;
+    $("members").textContent = Object.keys(data.members).length + " in room";
+    $("goal").hidden = !data.goal;
+    $("goal").textContent = "◎  " + data.goal;
+    tick();
+    const bottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 70,
+      top = feed.scrollTop;
+    feed.replaceChildren();
+    if (before)
+      feed.append(
+        button("← Newer", () => {
+          before = pages.pop() || 0;
+          version = 0;
+          refresh(true);
+        }),
+      );
+    if (!data.rows.length) {
+      const empty = el("div", null, "empty");
+      empty.append(
+        el("strong", $("search").value ? "No results" : sections[kind]),
+        el("p", $("search").value ? "Try another search." : hints[kind]),
+      );
+      feed.append(empty);
+    }
+    const older = button("Older →", () => {
+      pages.push(before);
+      before = data.rows.at(-1).id;
+      version = 0;
+      refresh(true);
+    });
+    if (data.more && kind === "chat") feed.prepend(older);
+    for (const row of kind === "chat" ? [...data.rows].reverse() : data.rows)
+      feed.append(render(row));
+    if (data.more && kind !== "chat") feed.append(older);
+    tick();
+    feed.scrollTop =
+      kind === "chat" && (reset || bottom)
+        ? feed.scrollHeight
+        : reset
+          ? 0
+          : top;
+  } catch (e) {
+    if (ticket !== epoch) return;
+    if (e.message.startsWith("Access denied")) {
+      await lobby();
+      say("This room is no longer available.");
+    } else $("members").textContent = "Reconnecting…";
+    version = 0;
+  } finally {
+    if (ticket === epoch) pending = false;
+  }
+}
+function render(r) {
+  const chat = r.kind === "chat",
+    mine = r.author === user.id;
+  const n = el("article", null, chat ? "chat" + (mine ? " mine" : "") : "");
+  const time = new Date(r.stamp * 1000).toLocaleString([], {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const more = button("•••", () => options(r), "more");
+  more.setAttribute("aria-label", "Item options");
+  n.append(
+    more,
+    el(
+      "small",
+      (r.pinned ? "◆ " : "") +
+        (r.personal.saved ? "★ " : "") +
+        (kind !== r.kind ? sections[r.kind] + " · " : "") +
+        (mine ? "You" : r.name) +
+        " · " +
+        time +
+        (r.edited ? " · edited" : ""),
+    ),
+  );
+  if (r.quote) n.append(el("blockquote", r.quote));
+  n.append(el("div", r.body));
+  const f = el("footer");
+  const run = (action, args = {}) => act(action, { id: r.id, ...args });
+  if (r.kind === "link") {
+    const link = el("a", "Open resource ↗");
+    link.href = r.extra;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    f.append(link, el("small", new URL(r.extra).hostname));
+  }
+  if (["task", "question"].includes(r.kind)) {
+    f.append(
+      button(
+        r.done
+          ? "✓ " + (r.kind === "task" ? "Complete" : "Resolved")
+          : r.kind === "task"
+            ? "Mark complete"
+            : "Resolve",
+        () => run("done"),
+        r.done ? "primary" : "",
+      ),
+    );
+    if (r.extra) f.append(el("small", "Due " + r.extra));
+  }
+  if (r.kind === "poll")
+    for (const choice of ["yes", "no"])
+      f.append(
+        button(
+          (choice === "yes" ? "Yes" : "No") + " · " + r[choice],
+          () => run("vote", { choice }),
+          r.vote === choice ? "primary" : "",
+        ),
+      );
+  if (r.kind === "card") {
+    const due = r.personal.due;
+    const reviewLabel = el("small");
+    reviewLabel.dataset.due = due || 0;
+    f.append(
+      button("Review", () =>
+        modal(
+          "Recall first",
+          el("p", r.body),
+          button(
+            "Reveal answer",
+            () =>
+              modal(
+                "Check your answer",
+                el("p", r.body),
+                el("strong", r.extra),
+                button("Again in 1 minute", () =>
+                  run("review", { known: false }),
+                ),
+                button(
+                  "Got it",
+                  () => run("review", { known: true }),
+                  "primary",
+                ),
+              ),
+            "primary",
+          ),
+        ),
+      ),
+      reviewLabel,
+    );
+  }
+  if (r.kind === "question")
+    f.append(button("Answer in chat", () => respond(r)));
+  if (f.childElementCount) n.append(f);
+  return n;
+}
+function options(r) {
+  const run = (a) => act(a, { id: r.id });
+  const nodes = [
+    button("Reply in chat", () => respond(r)),
+    button(r.personal.saved ? "Unsave" : "Save privately", () => run("save")),
+  ];
+  if (room.code)
+    nodes.push(
+      button(r.pinned ? "Unpin" : "Pin for everyone", () => run("pin")),
+    );
+  if (user.id === r.author)
+    nodes.push(
+      button("Edit", () =>
+        form(
+          "Edit " + sections[r.kind],
+          r.kind === "poll" ? "Save and reset votes" : "Save",
+          [["Text", 4000, r.body, "long"]],
+          (body) => act("edit", { id: r.id, body }),
+        ),
+      ),
+    );
+  if (room.code || user.id === r.author)
+    nodes.push(
+      button(
+        "Delete",
+        () => {
+          if (confirm("Delete this item for everyone?")) run("delete");
+        },
+        "danger",
+      ),
+    );
+  modal("Options", ...nodes);
+}
+function reply(r) {
+  parent = r?.id || null;
+  $("reply").hidden = !r;
+  $("reply").replaceChildren();
+  if (r)
+    $("reply").append(
+      button("×", () => reply(null)),
+      " " + r.body.slice(0, 85),
+    );
+}
+function respond(r) {
+  sheet.close();
+  select("chat");
+  reply(r);
+  $("message").focus();
+}
+$("message").oninput = () =>
+  sessionStorage.setItem(draft(), $("message").value);
+$("message").onkeydown = (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    $("compose").requestSubmit();
+  }
+};
+$("compose").onsubmit = async (e) => {
+  e.preventDefault();
+  const i = $("message");
+  if (i.readOnly || !i.value.trim()) return;
+  i.focus();
+  i.readOnly = true;
+  await act("add", { kind: "chat", body: i.value, parent });
+  i.readOnly = false;
+};
+$("add").onclick = () => {
+  const fields = [
+    [
+      {
+        task: "Task",
+        note: "Shared note",
+        card: "Front",
+        link: "Resource title",
+        poll: "Yes or no question",
+        question: "Question",
+      }[kind],
+      4000,
+      "",
+      "long",
+    ],
+  ];
+  if (kind === "card") fields.push(["Answer", 1500, "", "long"]);
+  if (kind === "link") fields.push(["HTTPS address", 1500, "", "url"]);
+  if (kind === "task")
+    fields.push(["Due date (optional)", 10, "", "date", true]);
+  form(sections[kind], "Post to room", fields, (body, extra) =>
+    act("add", { kind, body, extra }),
+  );
+};
+$("export").onclick = () => {
+  if (!room || kind !== "note" || !version) return;
+  const url = URL.createObjectURL(
+    new Blob([room.rows.map((r) => r.name + "\n" + r.body).join("\n\n")], {
+      type: "text/plain",
+    }),
+  );
+  const a = el("a");
+  a.href = url;
+  a.download = "study-notes.txt";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+function details() {
+  if (!room) return;
+  const nodes = [];
+  if (room.code) {
+    nodes.push(
+      el("strong", room.code),
+      button(
+        "Copy room code",
+        async () => {
+          try {
+            await navigator.clipboard.writeText(room.code);
+            say("Copied");
+          } catch {
+            prompt("Room code", room.code);
+          }
+        },
+        "primary",
+      ),
+      button("Replace code", () => {
+        if (confirm("Stop new joins with the old code?")) act("rotate");
+      }),
+      button("Set study goal", () =>
+        form(
+          "Today’s goal",
+          "Update",
+          [["Goal", 180, room.goal, "text", true]],
+          (body) => act("goal", { body }),
+        ),
+      ),
+    );
+  }
+  for (const [id, name] of Object.entries(room.members)) {
+    const row = el("div", name + (+id === room.owner ? " · Host" : ""), "line");
+    if (room.code && +id !== user.id)
+      row.append(
+        button(
+          "Remove",
+          () => {
+            if (confirm("Remove this member and replace the code?"))
+              act("remove", { target: +id });
+          },
+          "danger",
+        ),
+      );
+    nodes.push(row);
+  }
+  const label = room.code ? "Delete room" : "Leave room";
+  nodes.push(
+    button(
+      label,
+      () => {
+        if (
+          confirm(
+            room.code
+              ? "Delete all room history for everyone?"
+              : "Leave this room? Your posts will stay.",
+          )
+        )
+          act(room.code ? "close" : "leave");
+      },
+      "danger",
+    ),
+  );
+  modal(room.title, ...nodes);
+}
+$("details").onclick = details;
+function tick() {
+  if (!room) return;
+  for (const label of feed.querySelectorAll("[data-due]")) {
+    const when = Number(label.dataset.due) * 1000;
+    label.textContent =
+      when > Date.now() + offset
+        ? "Review " + new Date(when).toLocaleString()
+        : "Due now";
+  }
+  const s = Math.ceil(room.until - (Date.now() + offset) / 1000);
+  $("clock").textContent =
+    s > 0
+      ? room.mode +
+        " " +
+        Math.floor(s / 60) +
+        ":" +
+        String(s % 60).padStart(2, "0")
+      : "Focus";
+}
+$("clock").onclick = () => {
+  if (!room) return;
+  modal(
+    "Group timer",
+    ...(room.code
+      ? [25, 50, 5, 0].map((minutes) =>
+          button(
+            minutes
+              ? minutes + " min " + (minutes === 5 ? "break" : "focus")
+              : "Stop timer",
+            () => act("timer", { minutes }),
+          ),
+        )
+      : [
+          el(
+            "p",
+            "Your host can start a shared timer. The countdown appears in the header.",
+          ),
+        ]),
+  );
+};
+setInterval(tick, 1000);
+setInterval(() => {
+  if (rid && !pending && !document.hidden) refresh();
+}, 1800);
+document.onvisibilitychange = () => {
+  if (!document.hidden && rid) refresh();
+};
+lobby();

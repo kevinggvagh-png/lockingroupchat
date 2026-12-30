@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#eef3ff" />
+    <title>Lock In • Study rooms</title>
+    <link rel="stylesheet" href="/static/ui.css" />
+    <script defer src="/static/ui.js"></script>
+  </head>
+  <body>
+    <main id="welcome" hidden>
+      <div class="scene"></div>
+      <section>
+        <div class="brand"><i>➤</i>Lock In</div>
+        <h1>Study better.<br /><em>Together.</em></h1>
+        <p>
+          One room for your group chat, shared notes and quiet focus sessions.
+        </p>
+        <a id="google" href="/login"
+          ><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              fill="#4285F4"
+              d="M23 12q0-1-.2-2H12v4h6.4q-.4 2-2.4 3.4l3.5 2.7Q23 17 23 12"
+            />
+            <path
+              fill="#34A853"
+              d="M12 23.3q4.5 0 7.5-3.2L16 17.4A7 7 0 0 1 5.5 14L2 16.8q3 6.5 10 6.5"
+            />
+            <path
+              fill="#FBBC05"
+              d="M5.5 14a7 7 0 0 1 0-4L2 7.2a11 11 0 0 0 0 9.6Z"
+            />
+            <path
+              fill="#EA4335"
+              d="M5.5 10a7 7 0 0 1 11-3l3.2-3A11.5 11.5 0 0 0 2 7.2Z"
+            /></svg
+          >Continue with Google</a
+        >
+        <small>Your Google name is visible to room members.</small
+        ><button class="plain" id="privacy">Privacy & data</button>
+      </section>
+    </main>
+    <main id="home" hidden>
+      <header>
+        <div class="brand"><i>➤</i>Lock In</div>
+        <button id="logout">Sign out</button>
+      </header>
+      <section class="hero">
+        <small>YOUR STUDY SPACE</small>
+        <h2 id="greeting"></h2>
+        <div class="line">
+          <button id="create">＋ Create room</button
+          ><button id="join">Join with code</button>
+        </div>
+      </section>
+      <h3>My rooms</h3>
+      <div id="rooms"></div>
+    </main>
+    <main id="study" hidden>
+      <header>
+        <button id="back" aria-label="All rooms">‹</button>
+        <div class="grow">
+          <strong id="title"></strong><small id="members"></small>
+        </div>
+        <button id="clock">Focus</button><button id="details">Room</button>
+      </header>
+      <div id="goal" hidden></div>
+      <nav id="tabs"></nav>
+      <div id="tools" class="line">
+        <input
+          id="search"
+          type="search"
+          placeholder="Search this section"
+          maxlength="100"
+        /><button id="export" hidden title="Download visible notes">
+          Export page</button
+        ><button id="add" class="primary">＋ Add</button>
+      </div>
+      <section id="feed" aria-label="Room activity"></section>
+      <div id="reply" hidden></div>
+      <form id="compose">
+        <textarea
+          id="message"
+          placeholder="Message your group"
+          maxlength="4000"
+          rows="1"
+          aria-label="Message"
+        ></textarea
+        ><button class="primary" aria-label="Send">↑</button>
+      </form>
+    </main>
+    <dialog id="sheet">
+      <button id="close" aria-label="Close">×</button>
+      <h3 id="heading"></h3>
+      <div id="content"></div>
+      <div id="error" role="alert"></div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>
