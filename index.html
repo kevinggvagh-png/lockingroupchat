@@ -44,28 +44,50 @@
           Chat with your study group, share notes and set a focus timer
           together.
         </p>
-        <a id="google" href="#signin"
-          ><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              fill="#4285F4"
-              d="M23 12q0-1-.2-2H12v4h6.4q-.4 2-2.4 3.4l3.5 2.7Q23 17 23 12"
-            />
-            <path
-              fill="#34A853"
-              d="M12 23.3q4.5 0 7.5-3.2L16 17.4A7 7 0 0 1 5.5 14L2 16.8q3 6.5 10 6.5"
-            />
-            <path
-              fill="#FBBC05"
-              d="M5.5 14a7 7 0 0 1 0-4L2 7.2a11 11 0 0 0 0 9.6Z"
-            />
-            <path
-              fill="#EA4335"
-              d="M5.5 10a7 7 0 0 1 11-3l3.2-3A11.5 11.5 0 0 0 2 7.2Z"
-            /></svg
-          >Continue with Google</a
-        >
-        <small>Your Google name is visible to room members.</small
-        ><button class="plain" id="privacy">Privacy & data</button>
+        <div id="authMode" class="line" aria-label="Account options">
+          <button id="newAccount" aria-pressed="true">Create account</button>
+          <button id="existingAccount" aria-pressed="false">Sign in</button>
+        </div>
+        <form id="authForm">
+          <label id="nameField"
+            >Display name<input
+              id="displayName"
+              autocomplete="nickname"
+              required
+              maxlength="32"
+              placeholder="What should friends call you?"
+          /></label>
+          <label
+            >Email<input
+              id="email"
+              type="email"
+              required
+              maxlength="254"
+              placeholder="you@example.com"
+              autocapitalize="none"
+              autocomplete="username"
+          /></label>
+          <label
+            >Password<span class="passLine"
+              ><input
+                id="password"
+                type="password"
+                autocomplete="new-password"
+                required
+                minlength="10"
+                maxlength="72"
+                placeholder="At least 10 characters"
+              /><button type="button" id="reveal">Show</button></span
+            ></label
+          >
+          <small id="authNote"
+            >Only your display name is shared. Email is a sign-in ID. Save your
+            password — email verification and resets aren’t available.</small
+          >
+          <p id="authError" role="alert"></p>
+          <button id="submitAuth" class="primary">Create account</button>
+        </form>
+        <button class="plain" id="privacy">Privacy & data</button>
       </section>
     </main>
     <main id="home" hidden>

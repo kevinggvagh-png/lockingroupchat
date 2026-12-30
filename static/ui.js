@@ -157,11 +157,11 @@ $("privacy").onclick = () =>
     "Privacy & data",
     el(
       "p",
-      "Google verifies your identity. Lock In stores your Google account identifier and display name, your room activity and personal study progress. Supabase stores your login session in this browser. Sign out on shared devices.",
+      "Your browser converts your email into a consistent sign-in ID. Lock In does not verify inbox ownership. Never reuse another account’s password. Lock In stores your display name, room activity and study progress. Supabase stores your login session in this browser. Sign out on shared devices.",
     ),
     el(
       "p",
-      "Anyone with a current code and Google account can join and read room history. Messages are stored on the server and are not end-to-end encrypted. Keep codes private. Delete your posts before leaving if you want them removed. Hosts can delete entire rooms.",
+      "Anyone with a current code and a Lock In account can join and read room history. Messages are stored on the server and are not end-to-end encrypted. Keep codes private. Delete your posts before leaving if you want them removed. Hosts can delete entire rooms.",
     ),
   );
 function form(title, label, fields, submit) {
@@ -231,7 +231,7 @@ async function request(path, data) {
     throw Error("Could not sync. Check your connection and Supabase setup.");
   if (result?.error) {
     const messages = {
-      401: "Sign in with a Google account.",
+      401: "Sign in to Lock In.",
       400: "Check your entries and try again.",
       403: "Access denied. Check your membership.",
       404: "Room code or item not found.",
@@ -241,16 +241,84 @@ async function request(path, data) {
   }
   return result;
 }
-$("google").onclick = async (e) => {
+let creating = true;
+function chooseMode(create) {
+  creating = create;
+  $("newAccount").setAttribute("aria-pressed", String(create));
+  $("existingAccount").setAttribute("aria-pressed", String(!create));
+  $("nameField").hidden = $("displayName").disabled = !create;
+  $("password").autocomplete = create ? "new-password" : "current-password";
+  $("authNote").hidden = !create;
+  $("authError").textContent = "";
+  $("submitAuth").textContent = create ? "Create account" : "Sign in";
+}
+$("newAccount").onclick = () => chooseMode(true);
+$("existingAccount").onclick = () => chooseMode(false);
+$("reveal").onclick = () => {
+  const visible = $("password").type === "text";
+  $("password").type = visible ? "password" : "text";
+  $("reveal").textContent = visible ? "Show" : "Hide";
+};
+$("authForm").onsubmit = async (e) => {
   e.preventDefault();
-  const { error } = await client.auth.signInWithOAuth({
-    provider: "google",
-    options: {
-      redirectTo: location.origin + "/",
-      queryParams: { prompt: "select_account" },
-    },
-  });
-  if (error) say("Google sign-in failed. Please retry.");
+  if ($("submitAuth").disabled) return;
+  const email = $("email").value.trim().toLowerCase();
+  const password = $("password").value;
+  const name = $("displayName").value.trim();
+  const encoder = new TextEncoder();
+  const create = creating;
+  $("authError").textContent = "";
+  const busy = (b) => {
+    for (const id of ["newAccount", "existingAccount", "submitAuth"])
+      $(id).disabled = b;
+  };
+  busy(true);
+  $("submitAuth").textContent = create ? "Creating account…" : "Signing in…";
+  try {
+    if (encoder.encode(password).length > 72)
+      throw Error("Use a shorter password. The limit is 72 bytes.");
+    if (create && (!name || name.includes("@")))
+      throw Error("Use a display name instead of an email address.");
+    const digest = await crypto.subtle.digest("SHA-256", encoder.encode(email));
+    const login = Array.from(new Uint8Array(digest).slice(0, 24), (x) =>
+      x.toString(16).padStart(2, "0"),
+    ).join("");
+    if (create) {
+      const response = await fetch(PROJECT_URL + "/functions/v1/register", {
+        method: "POST",
+        headers: { apikey: PUBLIC_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({ login, password, name }),
+      });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw Error(result.message || "Registration failed. Please try again.");
+      }
+    }
+    const { error } = await client.auth.signInWithPassword({
+      email: login + "@accounts.invalid",
+      password,
+    });
+    if (error)
+      throw Error(
+        error.status === 429
+          ? "Too many attempts. Try again in a few minutes."
+          : create
+            ? "Account created. Please select Sign in and try again."
+            : "Check your email and password and try again.",
+      );
+    $("authForm").reset();
+    $("password").type = "password";
+    $("reveal").textContent = "Show";
+    chooseMode(false);
+  } catch (err) {
+    $("authError").textContent =
+      err instanceof TypeError
+        ? "Could not connect. Check your network and retry."
+        : err.message;
+  } finally {
+    busy(false);
+    $("submitAuth").textContent = creating ? "Create account" : "Sign in";
+  }
 };
 function start() {
   client.auth.onAuthStateChange((event, session) => {
@@ -268,7 +336,7 @@ function start() {
       $("study").hidden = $("home").hidden = true;
       $("welcome").hidden = false;
       if (location.search.includes("error") || location.hash.includes("error"))
-        say("Google sign-in failed. Please retry.");
+        say("Sign-in failed. Please retry.");
       history.replaceState(null, "", "/");
       return;
     }
@@ -369,7 +437,7 @@ async function lobby() {
   } catch (e) {
     if (!$("welcome").hidden) {
       if (location.search.includes("login=failed"))
-        say("Google sign-in failed. Please try again.");
+        say("Sign-in failed. Please try again.");
     } else {
       $("welcome").hidden = false;
       say(e.message);

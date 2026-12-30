@@ -56,7 +56,8 @@ declare
  u students; r rooms; it items;
  target_id int; minutes int; payload jsonb;
 begin
- if uid is null or (auth.jwt()->'app_metadata'->>'provider') is distinct from 'google' then
+ if uid is null or ((auth.jwt()->'app_metadata'->>'provider') is distinct from 'google'
+     and (auth.jwt()->'app_metadata'->>'lockin_account') is distinct from 'true') then
    return '{"error":401}';
  end if;
  if a='me' then

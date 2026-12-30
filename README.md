@@ -6,16 +6,16 @@ Just a messaging app that only lets you talk with the group you create a room an
 
 # Lock In
 
-A browser-based study room for small groups. Everyone signs in with Google. One student creates a room, copies its eight-character code from Room, and shares it privately. Everyone else selects Join with code. The code admits a student to the full history. Existing members can return from My rooms without entering it again.
+A browser-based study room for small groups. Create an account using a display name, email as a login ID and a password of at least 10 characters. One student creates a room, copies its eight-character code from Room, and shares it privately. Everyone else selects Join with code. The code admits a student to the full history. Existing members can return from My rooms without entering it again.
 
 ## Deploy with Netlify and Supabase
 
 1. Create a new [Supabase Free project](https://supabase.com/dashboard/new). In SQL Editor, run [supabase/setup.sql](supabase/setup.sql) once. The script creates private tables, a guarded database function and a row-level security policy for Realtime. Keep the lockin schema private. Do not run tests/rooms.sql on Supabase.
 2. Copy the project URL and the publishable key from Connect or Project Settings → API Keys. Use the key starting with sb_publishable_. Never put a secret, service-role key, OAuth secret or database password into this frontend.
 3. In [Netlify](https://app.netlify.com/start), import the GitHub repository on the Free plan. Use main, leave the base directory at the root, and set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY as build environment variables. The included netlify.toml runs npm run build and publishes dist. Redeploy after changing variables. Choose lockingroupchat as the site name if available.
-4. In Supabase Authentication → URL Configuration, set the Site URL and allow the exact redirect URL for the actual Netlify site, including the trailing slash on the redirect URL. For example, use https://lockingroupchat.netlify.app/ if assigned.
-5. Open Supabase Authentication → Providers → Google. Copy its callback URL, typically https://YOUR-PROJECT-REF.supabase.co/auth/v1/callback. In [Google Auth Platform](https://console.cloud.google.com/auth/clients), create or update a Web application client. Use the Netlify origin without a trailing slash as the JavaScript origin. Register the exact **Supabase callback** as the authorized redirect URI. Paste the Google client ID and secret only into Supabase’s Google provider settings and enable it. Disable other providers including email and anonymous sign-ins. Keep Google test users configured while in testing.
-6. Open two browser profiles with different approved Google accounts, create a room, enter its code and test replies and removal. Verify Realtime by checking that new messages arrive immediately. A project on a free plan may pause after inactivity. Check [Supabase limits](https://supabase.com/pricing) and [Netlify limits](https://www.netlify.com/pricing/) before inviting a large group.
+4. Run supabase/signup.sql after the main schema. Keep the Supabase Email provider enabled and deploy supabase/functions/register/index.ts as the register Edge Function with JWT verification off for first-time registration. Set its allowed origin to the exact production website origin. It uses the server-only Supabase administrative key and is rate limited. Never put this key in Netlify or browser JavaScript.
+5. No Google Cloud setup is required. Emails are normalized and hashed in the browser to derive an internal, non-deliverable alias. This identifier is pseudonymous, not proof of email ownership. Only the internal alias is confirmed by the registration service. Never use it for trusted email, access by domain, or account recovery. Passwords go to Supabase over HTTPS. Save your password securely because email reset is unavailable.
+6. Open two browser profiles with different Lock In accounts, create a room, enter its code and test replies and removal. Verify Realtime by checking that new messages arrive immediately. A project on a free plan may pause after inactivity. Check [Supabase limits](https://supabase.com/pricing) and [Netlify limits](https://www.netlify.com/pricing/) before inviting a large group.
 
 This is a fresh database setup. No previous accounts, messages, paid plans or domain registrations are migrated or canceled by a Git push. Preserve any existing data before retiring earlier services.
 
@@ -50,11 +50,11 @@ Use the horizontal section bar to reach all tools on small screens. Select the t
 - To run the SQL integration tests, use an empty disposable local PostgreSQL database with a privileged test role. From the repository root run `psql -v ON_ERROR_STOP=1 -d lockin_test -f tests/rooms.sql`. This creates mock auth functions and test roles. Never run it in the hosted project.
 - The session lives in browser storage. Sign out before leaving a shared device. Room access uses the authenticated Supabase identity, not the display name. Posts stay after leaving. Removing someone rotates the invite code. Only share codes with trusted people. A host can delete an entire room. Messages are not end-to-end encrypted.
 - A Supabase Realtime subscription delivers only change notifications to the affected users. The browser requests up to 60 items per page through a membership-checked function. If the socket is unavailable, the visible room retries every ten seconds. Tab focus triggers a refresh. This build targets recent browsers and small groups. Validate performance on target devices before scaling.
-- Before a public launch, configure your privacy policy and operator contact, Google production audience, data retention, moderation, and backup procedures. Review any school or age requirements.
+- Before a public launch, configure your privacy policy and operator contact, data retention, moderation, and backup procedures. Review any school or age requirements.
 
 ## References
 
-- [Google login with Supabase](https://supabase.com/docs/guides/auth/social-login/auth-google)
+- [Supabase password authentication](https://supabase.com/docs/guides/auth/passwords)
 - [Supabase Postgres Changes](https://supabase.com/docs/guides/realtime/postgres-changes)
 - [Netlify configuration](https://docs.netlify.com/build/configure-builds/file-based-configuration/)
 - [The Learning Scientists on retrieval practice and spacing](https://www.learningscientists.org/blog/2016/8/18-1)
