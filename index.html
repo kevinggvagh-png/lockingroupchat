@@ -81,11 +81,39 @@
             ></label
           >
           <small id="authNote"
-            >Only your display name is shared. Email is a sign-in ID. Save your
-            password — email verification and resets aren’t available.</small
+            >Use an email you control. Only your display name is shared with
+            room members.</small
           >
           <p id="authError" role="alert"></p>
           <button id="submitAuth" class="primary">Create account</button>
+        </form>
+        <button class="plain" id="forgot" type="button">
+          Forgot password?
+        </button>
+        <form id="resetForm" hidden>
+          <h3>Choose a new password</h3>
+          <label
+            >New password<input
+              type="password"
+              id="newPassword"
+              autocomplete="new-password"
+              minlength="10"
+              maxlength="72"
+              placeholder="At least 10 characters"
+              required
+          /></label>
+          <label
+            >Confirm password<input
+              type="password"
+              id="confirmPassword"
+              autocomplete="new-password"
+              minlength="10"
+              maxlength="72"
+              required
+          /></label>
+          <p role="alert" id="resetError"></p>
+          <button id="setPassword" class="primary">Update password</button>
+          <a href="/?sign-in#signin">Back to sign in</a>
         </form>
         <button class="plain" id="privacy">Privacy & data</button>
       </section>

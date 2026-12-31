@@ -14,10 +14,18 @@ A browser-based study room for small groups. Create an account using a display n
 2. Copy the project URL and the publishable key from Connect or Project Settings → API Keys. Use the key starting with sb_publishable_. Never put a secret, service-role key, OAuth secret or database password into this frontend.
 3. In [Netlify](https://app.netlify.com/start), import the GitHub repository on the Free plan. Use main, leave the base directory at the root, and set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY as build environment variables. The included netlify.toml runs npm run build and publishes dist. Redeploy after changing variables. Choose lockingroupchat as the site name if available.
 4. Run supabase/signup.sql after the main schema. Keep the Supabase Email provider enabled and deploy supabase/functions/register/index.ts as the register Edge Function with JWT verification off for first-time registration. Set its allowed origin to the exact production website origin. It uses the server-only Supabase administrative key and is rate limited. Never put this key in Netlify or browser JavaScript.
-5. No Google Cloud setup is required. Emails are normalized and hashed in the browser to derive an internal, non-deliverable alias. This identifier is pseudonymous, not proof of email ownership. Only the internal alias is confirmed by the registration service. Never use it for trusted email, access by domain, or account recovery. Passwords go to Supabase over HTTPS. Save your password securely because email reset is unavailable.
+5. No Google Cloud setup is required. Emails are normalized and hashed in the browser to derive an internal, non-deliverable alias. This identifier is pseudonymous, not proof of email ownership. Only the internal alias is confirmed by the registration service. Never use it for trusted email or access by domain. Passwords go to Supabase over HTTPS. The recovery service recomputes the same ID from the email and requires a single-use link sent to that address.
 6. Open two browser profiles with different Lock In accounts, create a room, enter its code and test replies and removal. Verify Realtime by checking that new messages arrive immediately. A project on a free plan may pause after inactivity. Check [Supabase limits](https://supabase.com/pricing) and [Netlify limits](https://www.netlify.com/pricing/) before inviting a large group.
 
 This is a fresh database setup. No previous accounts, messages, paid plans or domain registrations are migrated or canceled by a Git push. Preserve any existing data before retiring earlier services.
+
+## Password recovery
+
+On a fresh deployment run supabase/recovery.sql once after the signup schema. Deploy supabase/functions/recover/index.ts as recover with JWT verification off because the reset link authenticates the request. Keep the website origin in both Edge Functions in sync with your production domain.
+
+Create a verified sender in Brevo, then set BREVO_API_KEY under Supabase → Edge Functions → Secrets. With multiple senders or a send-only key, also set BREVO_FROM_EMAIL to the verified sender. Keep keys out of the repository and browser. Disable click tracking or link rewriting for password emails. Confirm delivery in a test mailbox before announcing availability.
+
+Users choose Forgot password, submit their email, open the link, and enter a new password twice. The server accepts each token once for 15 minutes and throttles requests. Reset links are cleared from the address bar on load. Requesting a link alone never changes a password. Without a configured sender the site reports delivery unavailable. Accounts registered with a mistyped email can be recovered by the actual holder of that inbox. Use only email addresses you control.
 
 ## Twenty study and messaging features
 

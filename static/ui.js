@@ -157,7 +157,7 @@ $("privacy").onclick = () =>
     "Privacy & data",
     el(
       "p",
-      "Your browser converts your email into a consistent sign-in ID. Lock In does not verify inbox ownership. Never reuse another account’s password. Lock In stores your display name, room activity and study progress. Supabase stores your login session in this browser. Sign out on shared devices.",
+      "Your browser converts your email into a consistent sign-in ID. Registration does not verify inbox ownership. When you request a password reset, the account email goes to our server and, if configured, Brevo for delivery. Only use an address you own. Never reuse another account’s password. Lock In stores your display name, room activity and study progress. Supabase stores your login session in this browser. Sign out on shared devices.",
     ),
     el(
       "p",
@@ -904,4 +904,103 @@ setInterval(() => {
 }, 10000);
 document.onvisibilitychange = updateRoom;
 window.addEventListener("online", updateRoom);
-start();
+async function recoveryCall(data) {
+  const response = await fetch(PROJECT_URL + "/functions/v1/recover", {
+    method: "POST",
+    headers: { apikey: PUBLIC_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  const result = await response.json();
+  if (!response.ok)
+    throw Error(result.message || "Could not process this request.");
+  return result.message;
+}
+function forgot() {
+  const form = el("form");
+  const label = el("label", "Account email");
+  const input = el("input");
+  input.type = "email";
+  input.required = true;
+  input.autocomplete = "email";
+  input.maxLength = 254;
+  input.value = $("email").value;
+  label.append(input);
+  const submit = el("button", "Email me a reset link", "primary");
+  form.append(label, submit);
+  modal(
+    "Reset password",
+    el(
+      "p",
+      "Enter the email you used to create your account. The link can be used once and expires in 15 minutes.",
+    ),
+    form,
+  );
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (submit.disabled) return;
+    submit.disabled = true;
+    submit.textContent = "Requesting…";
+    try {
+      const message = await recoveryCall({
+        action: "request",
+        email: input.value,
+      });
+      if (!form.isConnected || !sheet.open) return;
+      $("email").value = input.value;
+      chooseMode(false);
+      modal(
+        "Check your email",
+        el("p", message),
+        button("Back to sign in", () => sheet.close(), "primary"),
+      );
+    } catch (err) {
+      if (form.isConnected && sheet.open) say(err.message);
+    } finally {
+      submit.disabled = false;
+      submit.textContent = "Email me a reset link";
+    }
+  };
+}
+$("forgot").onclick = forgot;
+function resetPage(token) {
+  history.replaceState(null, "", "/");
+  $("welcome").hidden = false;
+  $("authMode").hidden = $("authForm").hidden = $("forgot").hidden = true;
+  const box = $("resetForm");
+  box.hidden = false;
+  box.onsubmit = async (e) => {
+    e.preventDefault();
+    if ($("setPassword").disabled) return;
+    const password = $("newPassword").value;
+    if (password !== $("confirmPassword").value) {
+      $("resetError").textContent = "Passwords do not match.";
+      return;
+    }
+    $("setPassword").disabled = true;
+    try {
+      const message = await recoveryCall({ action: "reset", token, password });
+      box.reset();
+      box.replaceChildren(
+        el("strong", message),
+        button(
+          "Back to sign in",
+          async () => {
+            await client.auth.signOut({ scope: "local" }).catch(() => {});
+            location.replace("/#signin");
+          },
+          "primary",
+        ),
+      );
+    } catch (err) {
+      $("resetError").textContent = err.message;
+    } finally {
+      if ($("setPassword")) $("setPassword").disabled = false;
+    }
+  };
+}
+const resetToken = new URLSearchParams(location.hash.slice(1)).get("reset");
+if (resetToken) resetPage(resetToken);
+else {
+  if (location.hash === "#signin") chooseMode(false);
+  start();
+}

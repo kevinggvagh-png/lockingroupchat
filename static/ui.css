@@ -1177,3 +1177,31 @@ article .more {
     margin-top: 16px;
   }
 }
+#forgot {
+  margin-right: 12px;
+  font-weight: 600;
+  font-size: 14px;
+}
+#resetForm {
+  display: grid;
+  gap: 14px;
+}
+#resetForm label {
+  font-size: 14px;
+  font-weight: 600;
+}
+#resetForm input {
+  font-size: 16px;
+  margin-top: 5px;
+  font-weight: 400;
+}
+#resetError:empty {
+  display: none;
+}
+#resetForm a {
+  font-size: 14px;
+}
+#content input[type="email"] {
+  margin-top: 6px;
+  font-size: 16px;
+}
